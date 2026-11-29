@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: ahad-vai-python-host
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --worker-class gthread --threads 100 --bind 0.0.0.0:$PORT app:app
+    healthCheckPath: /health
+    envVars:
+      - key: PANEL_PASSWORD
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
