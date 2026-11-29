@@ -1,19 +1,295 @@
-<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>AHAD VAI PYTHON HOST</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css"><style>
-*{box-sizing:border-box}body{margin:0;background:#080d18;color:#e7edf7;font:14px system-ui}.wrap{max-width:1100px;margin:auto;padding:16px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{color:#69e3a4;margin:6px 0}small,.muted{color:#94a6bf}.panel{background:#111a2b;border:1px solid #26364f;border-radius:14px;padding:15px;margin:14px 0}.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}button,input,select{background:#0a1220;color:#e7edf7;border:1px solid #34445e;border-radius:9px;padding:11px}button{cursor:pointer;font-weight:650}.green{background:#138b58;border-color:#138b58}.red{background:#a83b4b;border-color:#a83b4b}.blue{background:#245caa;border-color:#245caa}#terminal{height:390px;background:#05080e;padding:8px;border-radius:10px}.status{padding:8px 10px;border-radius:20px;background:#1a2a3d;color:#a8c4e7}input[type=file]{max-width:100%}@media(max-width:600px){#terminal{height:55vh}.wrap{padding:10px}}
-</style></head><body><div class="wrap"><div class="top"><div><h1>AHAD VAI</h1><b>PYTHON HOSTING PANEL</b><div class="muted">Upload · Run · Manage · Terminal</div></div><form method="post" action="/logout"><button>LOGOUT</button></form></div>
-<div class="panel"><h3>Upload Python Project</h3><div class="row"><input id="zip" type="file" accept=".zip"><input id="projectName" placeholder="Project name"><button class="blue" onclick="uploadZip()">UPLOAD ZIP</button></div><small>ZIP should contain main.py and optional requirements.txt.</small><div id="uploadStatus" class="muted"></div></div>
-<div class="panel"><h3>Project Controls</h3><div class="row"><select id="project">{% for p in projects %}<option>{{p}}</option>{% endfor %}</select><button class="green" onclick="action('run')">▶ RUN</button><button class="red" onclick="action('stop')">■ STOP</button><button onclick="refreshProjects()">↻ REFRESH</button><span id="status" class="status">Ready</span></div><p class="muted">RUN automatically creates a virtual environment and installs requirements.txt.</p></div>
-<div class="panel"><div class="top"><h3>Live Python Output / input()</h3><button onclick="clearLog()">CLEAR</button></div><pre id="logs" style="white-space:pre-wrap;overflow:auto;max-height:220px;background:#05080e;padding:12px;border-radius:9px;min-height:90px"></pre><div class="row"><input id="pyinput" style="flex:1;min-width:180px" placeholder="Type input() answer, then Enter"><button class="green" onclick="sendInput()">SEND</button></div></div>
-<div class="panel"><div class="top"><h3>Interactive Shell Terminal</h3><span class="muted">Bash · PTY · xterm.js</span></div><div id="terminal"></div><p class="muted">Shell commands run as the server account, starting in the selected project folder.</p></div>
+
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AHAD VAI PYTHON HOST</title>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css">
+
+<style>
+{% raw %}
+*{box-sizing:border-box}
+body{margin:0;background:#080d18;color:#e7edf7;font:14px system-ui}
+.wrap{max-width:1100px;margin:auto;padding:16px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{color:#69e3a4;margin:6px 0}
+small,.muted{color:#94a6bf}
+.panel{background:#111a2b;border:1px solid #26364f;border-radius:14px;padding:15px;margin:14px 0}
+.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+button,input,select{background:#0a1220;color:#e7edf7;border:1px solid #34445e;border-radius:9px;padding:11px}
+button{cursor:pointer;font-weight:650}
+.green{background:#138b58;border-color:#138b58}
+.red{background:#a83b4b;border-color:#a83b4b}
+.blue{background:#245caa;border-color:#245caa}
+#terminal{height:390px;background:#05080e;padding:8px;border-radius:10px}
+.status{padding:8px 10px;border-radius:20px;background:#1a2a3d;color:#a8c4e7}
+input[type=file]{max-width:100%}
+@media(max-width:600px){
+#terminal{height:55vh}
+.wrap{padding:10px}
+}
+{% endraw %}
+</style>
+</head>
+
+<body>
+<div class="wrap">
+
+<div class="top">
+<div>
+<h1>AHAD VAI</h1>
+<b>PYTHON HOSTING PANEL</b>
+<div class="muted">Upload · Run · Manage · Terminal</div>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/socket.io@4.7.5/client-dist/socket.io.min.js"></script><script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script><script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script><script>
-const socket=io();const term=new Terminal({cursorBlink:true,convertEol:true,theme:{background:'#05080e',foreground:'#d9fbe8'},fontSize:13});const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(document.getElementById('terminal'));setTimeout(()=>{fit.fit();socket.emit('terminal_start',{project:project.value});},250);
-term.onData(data=>socket.emit('terminal_input',{data}));socket.on('terminal_output',d=>term.write(d.data));socket.on('terminal_ready',()=>term.writeln('\r\n[AHAD VAI] Interactive shell connected.\r\n'));
-window.addEventListener('resize',()=>{fit.fit();socket.emit('terminal_resize',{rows:term.rows,cols:term.cols})});
-const project=document.getElementById('project');socket.on('log',d=>{if(d.project===project.value){const el=document.getElementById('logs');el.textContent+=d.text;el.scrollTop=el.scrollHeight;}});
-async function action(which){if(!project.value)return alert('Upload/select a project first');status.textContent=which.toUpperCase()+'...';let r=await fetch('/api/'+which,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:project.value})});let d=await r.json();status.textContent=d.ok?'Request sent':(d.error||'Error');}
-async function uploadZip(){const f=document.getElementById('zip').files[0];if(!f)return alert('Choose a ZIP file');const fd=new FormData();fd.append('file',f);fd.append('project',document.getElementById('projectName').value||f.name);uploadStatus.textContent='Uploading and extracting...';const r=await fetch('/upload',{method:'POST',body:fd});const d=await r.json();uploadStatus.textContent=d.ok?'Uploaded: '+d.project:(d.error||'Upload failed');if(d.ok)refreshProjects();}
-async function refreshProjects(){const r=await fetch('/api/projects');const d=await r.json();project.innerHTML='';(d.projects||[]).forEach(p=>{const o=document.createElement('option');o.textContent=p;project.appendChild(o)});term.writeln('\r\n[AHAD VAI] Project list refreshed.');}
-async function sendInput(){const text=document.getElementById('pyinput').value;const r=await fetch('/api/input',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:project.value,text})});const d=await r.json();if(!d.ok)alert(d.error);document.getElementById('pyinput').value='';}
-document.getElementById('pyinput').addEventListener('keydown',e=>{if(e.key==='Enter')sendInput()});function clearLog(){document.getElementById('logs').textContent='';}
-</script></body></html>
+<form method="post" action="/logout">
+<button type="submit">LOGOUT</button>
+</form>
+</div>
+
+<div class="panel">
+<h3>Upload Python Project</h3>
+<div class="row">
+<input id="zip" type="file" accept=".zip">
+<input id="projectName" placeholder="Project name">
+<button type="button" class="blue" onclick="uploadZip()">UPLOAD ZIP</button>
+</div>
+<small>ZIP should contain main.py and optional requirements.txt.</small>
+<div id="uploadStatus" class="muted"></div>
+</div>
+
+<div class="panel">
+<h3>Project Controls</h3>
+<div class="row">
+<select id="project">
+{% for p in projects %}
+<option value="{{ p }}">{{ p }}</option>
+{% endfor %}
+</select>
+
+<button type="button" class="green" onclick="action('run')">▶ RUN</button>
+<button type="button" class="red" onclick="action('stop')">■ STOP</button>
+<button type="button" onclick="refreshProjects()">↻ REFRESH</button>
+<span id="status" class="status">Ready</span>
+</div>
+<p class="muted">
+RUN automatically creates a virtual environment and installs requirements.txt.
+</p>
+</div>
+
+<div class="panel">
+<div class="top">
+<h3>Live Python Output / input()</h3>
+<button type="button" onclick="clearLog()">CLEAR</button>
+</div>
+
+<pre id="logs" style="white-space:pre-wrap;overflow:auto;max-height:220px;background:#05080e;padding:12px;border-radius:9px;min-height:90px"></pre>
+
+<div class="row">
+<input id="pyinput" style="flex:1;min-width:180px" placeholder="Type input() answer, then Enter">
+<button type="button" class="green" onclick="sendInput()">SEND</button>
+</div>
+</div>
+
+<div class="panel">
+<div class="top">
+<h3>Interactive Shell Terminal</h3>
+<span class="muted">Bash · PTY · xterm.js</span>
+</div>
+<div id="terminal"></div>
+<p class="muted">
+Shell commands run as the server account, starting in the selected project folder.
+</p>
+</div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/socket.io@4.7.5/client-dist/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
+
+<script>
+const socket = io();
+
+const term = new Terminal({
+    cursorBlink: true,
+    convertEol: true,
+    theme: {
+        background: '#05080e',
+        foreground: '#d9fbe8'
+    },
+    fontSize: 13
+});
+
+const fit = new FitAddon.FitAddon();
+
+term.loadAddon(fit);
+term.open(document.getElementById('terminal'));
+
+const project = document.getElementById('project');
+const statusEl = document.getElementById('status');
+const logsEl = document.getElementById('logs');
+const uploadStatus = document.getElementById('uploadStatus');
+
+setTimeout(() => {
+    fit.fit();
+    socket.emit('terminal_start', {
+        project: project.value
+    });
+}, 500);
+
+term.onData(data => {
+    socket.emit('terminal_input', {data});
+});
+
+socket.on('terminal_output', d => {
+    term.write(d.data);
+});
+
+socket.on('terminal_ready', () => {
+    term.writeln('\r\n[AHAD VAI] Interactive shell connected.\r\n');
+});
+
+socket.on('log', d => {
+    if (d.project === project.value) {
+        logsEl.textContent += d.text;
+        logsEl.scrollTop = logsEl.scrollHeight;
+    }
+});
+
+window.addEventListener('resize', () => {
+    fit.fit();
+    socket.emit('terminal_resize', {
+        rows: term.rows,
+        cols: term.cols
+    });
+});
+
+async function action(which) {
+    if (!project.value) {
+        alert('Upload/select a project first');
+        return;
+    }
+
+    statusEl.textContent = which.toUpperCase() + '...';
+
+    try {
+        const r = await fetch('/api/' + which, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                project: project.value
+            })
+        });
+
+        const d = await r.json();
+
+        statusEl.textContent = d.ok
+            ? 'Request sent'
+            : (d.error || 'Error');
+
+    } catch (e) {
+        statusEl.textContent = 'Connection error';
+    }
+}
+
+async function uploadZip() {
+    const f = document.getElementById('zip').files[0];
+
+    if (!f) {
+        alert('Choose a ZIP file');
+        return;
+    }
+
+    const fd = new FormData();
+
+    fd.append('file', f);
+    fd.append(
+        'project',
+        document.getElementById('projectName').value || f.name
+    );
+
+    uploadStatus.textContent = 'Uploading and extracting...';
+
+    try {
+        const r = await fetch('/upload', {
+            method: 'POST',
+            body: fd
+        });
+
+        const d = await r.json();
+
+        uploadStatus.textContent = d.ok
+            ? 'Uploaded: ' + d.project
+            : (d.error || 'Upload failed');
+
+        if (d.ok) {
+            await refreshProjects();
+        }
+
+    } catch (e) {
+        uploadStatus.textContent = 'Upload connection failed';
+    }
+}
+
+async function refreshProjects() {
+    try {
+        const r = await fetch('/api/projects');
+        const d = await r.json();
+
+        project.innerHTML = '';
+
+        (d.projects || []).forEach(p => {
+            const o = document.createElement('option');
+            o.value = p;
+            o.textContent = p;
+            project.appendChild(o);
+        });
+
+        term.writeln('\r\n[AHAD VAI] Project list refreshed.');
+
+    } catch (e) {
+        alert('Could not refresh projects');
+    }
+}
+
+async function sendInput() {
+    const input = document.getElementById('pyinput');
+    const text = input.value;
+
+    try {
+        const r = await fetch('/api/input', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                project: project.value,
+                text: text
+            })
+        });
+
+        const d = await r.json();
+
+        if (!d.ok) {
+            alert(d.error || 'Input failed');
+        }
+
+        input.value = '';
+
+    } catch (e) {
+        alert('Input connection failed');
+    }
+}
+
+document.getElementById('pyinput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+        sendInput();
+    }
+});
+
+function clearLog() {
+    logsEl.textContent = '';
+}
+</script>
+
+</body>
+</html>
